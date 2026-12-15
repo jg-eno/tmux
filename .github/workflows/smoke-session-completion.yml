@@ -24,8 +24,8 @@ jobs:
           - name: ubuntu-24.04-arm64
             runner: ubuntu-24.04-arm
             make: make
-          - name: macos-15-arm64
-            runner: macos-15
+          - name: macos-15-x64
+            runner: macos-15-intel
             make: gmake
 
     steps:
