@@ -1,0 +1,73 @@
+name: 'Smoke test: session completion'
+
+on:
+  push:
+    branches: [prompt-session-completion-ci]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ubuntu-24.04-x64
+            runner: ubuntu-24.04
+            make: make
+          - name: ubuntu-24.04-arm64
+            runner: ubuntu-24.04-arm
+            make: make
+          - name: macos-26-arm64
+            runner: macos-26
+            make: gmake
+
+    steps:
+      - name: checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            autoconf automake bison build-essential libevent-dev \
+            libncurses-dev libpng-dev libutf8proc-dev pkg-config zlib1g-dev
+
+      - name: dependencies
+        if: runner.os == 'macOS'
+        run: |
+          brew install autoconf automake bison libevent libpng make \
+            ncurses utf8proc pkg-config
+
+      - name: build
+        run: |
+          sh autogen.sh
+          ./configure --enable-utf8proc --enable-asan --disable-debug
+          ${{ matrix.make }} -j"$(getconf _NPROCESSORS_ONLN)"
+
+      - name: smoke test (new session completion test)
+        run: |
+          cd regress
+          ${{ matrix.make }} TESTS=prompt-completion-session.sh
+
+      - name: regression check (existing prompt tests)
+        run: |
+          cd regress
+          ${{ matrix.make }} TESTS="$(echo prompt-*.sh)"
+
+      - name: logs
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: logs-${{ matrix.name }}
+          path: regress/logs/*.log
+          if-no-files-found: ignore
